@@ -9,6 +9,34 @@ using Random: randperm, randperm!, randcycle, randcycle!, shuffle, shuffle!
 const IR = PureRNGs
 const MLD = PureRNGs.MLDataDevices
 
+# Both normal transforms must stay within 5.0 ulp for Float32 and 6.0 for Float64.
+const _NORMAL_ULP_BOUND = Dict(Float32 => 5.0, Float64 => 6.0)
+
+# Scaled series for erf. Every term carries the sign of t, so the working
+# precision reaches the tail instead of cancelling there.
+function _big_erf(t::BigFloat)
+    term = 2 * t * exp(-t * t) / sqrt(big(pi))
+    total = term
+    for n = 1:10_000
+        term *= 2 * t * t / (2 * n + 1)
+        total += term
+        abs(term) > abs(total) * eps(BigFloat) || break
+    end
+    return total
+end
+
+_big_normal_cdf(x::BigFloat) = (one(BigFloat) - _big_erf(-x / sqrt(big(2)))) / 2
+
+function _big_normal_quantile(u::BigFloat)
+    # AS241 only seeds the iteration; Newton removes its error, and the caller's
+    # residual check confirms the result answers the CDF rather than the seed.
+    x = BigFloat(Float64(IR._as241(Float64(u))))
+    for _ = 1:6
+        x -= (_big_normal_cdf(x) - u) * sqrt(2 * big(pi)) * exp(x * x / 2)
+    end
+    return x
+end
+
 const GENERATOR_TYPES = (
     Philox2x32,
     Philox4x32,
