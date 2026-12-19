@@ -4,6 +4,8 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.0.5 - Unreleased
+
 ## 0.0.4 - 2026-12-19
 
 ### Breaking changes
