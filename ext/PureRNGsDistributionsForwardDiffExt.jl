@@ -28,10 +28,10 @@ IR._primal_value(value::ForwardDiff.Dual) = IR._primal_value(ForwardDiff.value(v
     )
 end
 
-@inline function IR._beta_from_units(units::ForwardDiff.Dual{Tag,Float32}) where {Tag}
-    value = IR._beta_from_units(ForwardDiff.value(units))
+@inline function IR._from_subnormal_units(units::ForwardDiff.Dual{Tag,Float32}) where {Tag}
+    value = IR._from_subnormal_units(ForwardDiff.value(units))
     iszero(reinterpret(UInt32, value)) && return zero(units)
-    partials = map(IR._beta_from_units, ForwardDiff.partials(units).values)
+    partials = map(IR._from_subnormal_units, ForwardDiff.partials(units).values)
     return ForwardDiff.Dual{Tag}(value, ForwardDiff.Partials(partials))
 end
 

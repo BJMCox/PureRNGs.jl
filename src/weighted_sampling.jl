@@ -1,5 +1,33 @@
 const _WEIGHT_BITS = UInt16(53)
 const _WEIGHTED_LOOKUP_LANES = 32
+
+# A mixture consumes its label and its component in one pass. Each component
+# codec has the same width, so the label never changes the next draw's address.
+struct _MixtureCodec{C,W}
+    components::C
+    cumulative::W
+    width::UInt16
+end
+
+@inline _fill_width(codec::_MixtureCodec, ::Type) = codec.width
+
+@inline function _codec_take(codec::_MixtureCodec, rng, cursor, ::Type{T}) where {T}
+    raw, cursor = _take_bits(rng, cursor, Val(Int(_WEIGHT_BITS)))
+    threshold = _weighted_threshold_from_bits(raw, last(codec.cumulative))
+    index = _weighted_cdf_index(codec.cumulative, threshold)
+    return _codec_take(codec.components[index], rng, cursor, T)
+end
+
+@inline function _transformed_draw_unchecked(
+    codec::_MixtureCodec,
+    rng,
+    position,
+    ::Type{T},
+) where {T}
+    cursor = _dense_cursor(rng, _position_block(position), position.bit)
+    return first(_codec_take(codec, rng, cursor, T))
+end
+
 # Keep the smallest nonzero 53-bit threshold normal. Power-of-two scaling
 # preserves the prepared boundaries, including subnormals and zero plateaus.
 const _WEIGHT_SCALE_BOUND = 0x1p-969

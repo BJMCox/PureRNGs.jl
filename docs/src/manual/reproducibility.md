@@ -91,7 +91,7 @@ Within one formula, matching random bits still do not force different `log` or `
 Distribution transforms, including affine `Uniform(a, b)` draws, can also differ when a backend fuses multiply-add operations.
 This changes floating-point rounding, not the primitive bits or stream advancement.
 
-Weighted sampling and `Categorical` also depend on cumulative-sum rounding.
+Weighted sampling, `Categorical`, and mixture labels also depend on cumulative-sum rounding.
 CUDA can use parallel sums, so selected elements can differ across backends or backend versions.
 Primitive bits and parent advancement do not change. A `WeightTable` reuses the same prepared boundaries within its backend.
 
@@ -102,8 +102,14 @@ Its exact limits appear in [Differentiation and compilation](@ref).
 
 Package-owned samplers reserve a fixed span of the parent stream for each result.
 Primitive draws and fixed-work distribution transforms do not retry rejected candidates.
-Gamma-family draws reserve eight candidates, then continue rejection sampling on a child stream if all eight reject.
+Gamma-family draws and truncated Normal and LogNormal draws reserve eight candidates.
+If all eight reject, sampling continues on a position-derived child stream.
 Their parent advancement stays fixed, but their total random work is not bounded.
+Backend rounding can change which candidate passes.
+
+A mixture reserves 53 bits for its label and the common component span for its value.
+Changing weights can change the selected component without changing later addresses.
+The other supported truncated laws use one open uniform per result.
 
 Fixed consumption does not promise constant runtime. Allocation, table preparation, backend scheduling, and validation still have costs.
 Foreign consumers of `StatefulRNG` may use rejection algorithms.

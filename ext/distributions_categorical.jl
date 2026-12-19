@@ -37,8 +37,10 @@ const _CATEGORICAL_SCAN_LIMIT = 64
     return cpu_rng, total, cumulative, true
 end
 
+@inline _categorical_scale(total) = total < IR._WEIGHT_SCALE_BOUND ? IR._WEIGHT_SCALE : 1.0
+
 @inline function _draw_categorical_unchecked(rng, total::Float64, prepared, is_cumulative)
-    scale = total < IR._WEIGHT_SCALE_BOUND ? IR._WEIGHT_SCALE : 1.0
+    scale = _categorical_scale(total)
     threshold = IR._weighted_threshold(rng, rng.position, total * scale)
     is_cumulative && return IR._weighted_cdf_index(prepared, threshold)
     cumulative = 0.0

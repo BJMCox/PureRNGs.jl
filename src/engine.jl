@@ -13,8 +13,8 @@
 @inline _take_bits(rng, cursor::_DenseBitCursor, width::Val) =
     _take_dense_bits_unchecked(rng, cursor, width)
 
-# The child stream a Gamma draw continues on when every candidate rejects, keyed
-# by the draw's stream ordinal: the child generator and a cursor at its start.
+# Gamma and truncated normal draws use a child stream after all candidates
+# reject. Return the child generator and a cursor at its start.
 # The fallback reads the child through `_take_bits` alone.
 @inline function _child_cursor(rng::AbstractPureRNG, purpose::UInt64)
     child = subrng(rng, purpose)

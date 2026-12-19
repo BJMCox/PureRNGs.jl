@@ -4,6 +4,22 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.0.4 - Unreleased
+
+### Breaking changes
+
+- The optional Distributions extension now requires Distributions 0.25.126
+  or later in the 0.25 series for one-sided and equal-bound truncation.
+
+### Added
+
+- `rand_next`, `rand_next!`, and `rand_at` now sample `MixtureModel` with one
+  concrete supported continuous univariate component type. Each draw consumes
+  a categorical label and one component span. CUDA fills select labels on the device.
+- The same methods sample truncated Normal, LogNormal, Exponential, Laplace,
+  Pareto, and Rayleigh laws on narrow intervals and in either tail.
+  The parent stream advances a fixed distance even when a draw needs retries.
+
 ## 0.0.3 - 2026-11-20
 
 ### Breaking changes

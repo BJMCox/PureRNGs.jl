@@ -220,6 +220,8 @@ end
     dual = ForwardDiff.Dual(0.5, 1.0)
     for distribution in (
         Categorical([0.25, 0.75]),
+        MixtureModel([Normal(0.0f0, 1.0f0)]),
+        truncated(Normal(), 9.0, 10.0),
         Bernoulli(0.25),
         Gamma(2.0, 1.0),
         Dirichlet([0.5, 2.0]),
@@ -325,6 +327,52 @@ if Metal.functional()
         end
     end
 
+    @testset "Metal truncated intervals retain both sides" begin
+        rng = MetalDevice()(Philox4x32(42, 17))
+        # A Metal binding still supports Float64 draws on the host.
+        for d in
+            (truncated(Normal(), 0.0, 1e-20), truncated(Normal(-1e40, 1.0); lower = 0.0))
+            @test first(rand_next(rng, d)) == rand_at(Philox4x32(42, 17), d, 1)
+        end
+        n = 16_384
+        for hi in (1.2f-38, 2.4f-38)
+            # At this distance the quadratic change in log density is below
+            # Float32 resolution. Test both envelopes against the exponential.
+            d = truncated(Normal(-3.0f38, 2.0f0), 0.0f0, hi)
+            x = Array(first(rand_next(rng, d, n)))
+            w = Float64(hi) * Float64(3.0f38) / 4
+            p = expm1(-w / 2) / expm1(-w)
+            @test all(insupport.(Ref(d), x))
+            @test abs(count(<(hi / 2), x) / n - p) < 6sqrt(p * (1 - p) / n)
+        end
+        lo = 1.5f0
+        d = truncated(Rayleigh(1.0f0), lo, nextfloat(lo))
+        x = Array(first(rand_next(rng, d, n)))
+        @test abs(count(==(nextfloat(lo)), x) / n - 0.5) < 3 / sqrt(n)
+
+        # The scale is normal, but one third of the outputs are subnormal.
+        d = truncated(Exponential(ldexp(1.0f0, -102)), 0.0f0, 3floatmin(Float32))
+        x = Array(first(rand_next(rng, d, n)))
+        @test all(>(0.0f0), x)
+
+        lo, hi = 1.2f-39, 1.8f-39
+        for base in (
+            Normal(0.0f0, 1.3f-39),
+            LogNormal(-89.4f0, 0.4f0),
+            Exponential(1.0f0),
+            Laplace(0.0f0, 1.0f0),
+            Pareto(1.0f0, lo),
+            Rayleigh(1.0f0),
+            Rayleigh(1.3f-39),
+        )
+            d = truncated(base, lo, hi)
+            x = Array(first(rand_next(rng, d, n)))
+            ref = first(rand_next(Philox4x32(42, 17), d, n))
+            @test all(insupport.(Ref(d), x))
+            @test count(>(1.5f-39), x) ≈ count(>(1.5f-39), ref) atol = 2
+        end
+    end
+
     # Uniform-based draws equal the CPU draws. Transforms evaluate Metal's own
     # log and erfinv, and a Gamma acceptance can flip where they round, so
     # nearly all transformed values match.
@@ -354,6 +402,12 @@ if Metal.functional()
                 DiscreteUniform(1, 6),
                 Gamma(2.5f0, 1.0f0),
                 Gamma(0.3f0, 2.0f0),
+                truncated(Normal(0.0f0, 1.0f0), 9.0f0, 10.0f0),
+                truncated(LogNormal(0.0f0, 1.0f0), 0.0f0, 1.0f-4),
+                truncated(Exponential(1.0f0), 1000.0f0, 1001.0f0),
+                truncated(Laplace(0.0f0, 1.0f0), -0.15f0, 0.02f0),
+                truncated(Pareto(2.0f0, 1.0f0), 2.0f0, 2.01f0),
+                truncated(Rayleigh(1.0f0), 30.0f0, 30.1f0),
                 Beta(0.5f0, 0.7f0),
                 TDist(3.0f0),
             )
