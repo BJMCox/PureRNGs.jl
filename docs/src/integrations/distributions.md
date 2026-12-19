@@ -1,6 +1,6 @@
 # Distributions
 
-Loading Distributions adds immutable draws for the distributions listed here.
+Load Distributions 0.25.126 or later in the 0.25 series to use these immutable draws.
 
 ```julia
 using PureRNGs, Random, Distributions
@@ -163,9 +163,11 @@ This avoids subtracting two CDF values that have both rounded to one.
     The conditional log density is `-0.5 - log(-expm1(-1.0)) ≈ -0.041325`.
     Verify the density before using extreme truncations for importance sampling.
 
-Use `Float32` or `Float64` on CPU and CUDA. Metal fills require `Float32`.
-These methods support scalar, addressed, allocating, and in-place draws.
-They have no Reactant or parameter-gradient methods.
+Use `Float32` or `Float64` on CPU and CUDA. For Metal, call `rand_next` or
+`rand_next!` from the host with `Float32` parameters and bounds. Preparation
+of a truncated LogNormal uses `Float64`, which Metal kernels cannot execute.
+Scalar and addressed calls on the host support both precisions.
+These methods have no Reactant or parameter-gradient support.
 
 ## Mixtures
 
@@ -188,9 +190,10 @@ _, continued = rand_next!(rng, mix, buffer; threaded = true)
 ```
 
 Each draw spends 53 bits on one categorical label, then draws from the
-selected component. The return value is the sample. Score it with
-`logpdf(mix, x)` for the marginal density. All components consume the same
-span and must have valid parameters, even at zero weight.
+selected component. The return value is the sample. In this example,
+`logpdf(mix, x)` scores the marginal density. For truncated components,
+check each component's density as described above. All components consume
+the same span and must have valid parameters, even at zero weight.
 
 Scalar and addressed draws require host-readable probabilities. CPU and CUDA
 fills accept host probabilities. CUDA also accepts probabilities on the

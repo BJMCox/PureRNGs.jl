@@ -6,6 +6,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## 0.0.4 - Unreleased
 
+### Breaking changes
+
+- The optional Distributions extension now requires Distributions 0.25.126
+  or later in the 0.25 series for one-sided and equal-bound truncation.
+
 ### Added
 
 - `rand_next`, `rand_next!`, and `rand_at` now sample `MixtureModel` with one

@@ -327,6 +327,52 @@ if Metal.functional()
         end
     end
 
+    @testset "Metal truncated intervals retain both sides" begin
+        rng = MetalDevice()(Philox4x32(42, 17))
+        # A Metal binding still supports Float64 draws on the host.
+        for d in
+            (truncated(Normal(), 0.0, 1e-20), truncated(Normal(-1e40, 1.0); lower = 0.0))
+            @test first(rand_next(rng, d)) == rand_at(Philox4x32(42, 17), d, 1)
+        end
+        n = 16_384
+        for hi in (1.2f-38, 2.4f-38)
+            # At this distance the quadratic change in log density is below
+            # Float32 resolution. Test both envelopes against the exponential.
+            d = truncated(Normal(-3.0f38, 2.0f0), 0.0f0, hi)
+            x = Array(first(rand_next(rng, d, n)))
+            w = Float64(hi) * Float64(3.0f38) / 4
+            p = expm1(-w / 2) / expm1(-w)
+            @test all(insupport.(Ref(d), x))
+            @test abs(count(<(hi / 2), x) / n - p) < 6sqrt(p * (1 - p) / n)
+        end
+        lo = 1.5f0
+        d = truncated(Rayleigh(1.0f0), lo, nextfloat(lo))
+        x = Array(first(rand_next(rng, d, n)))
+        @test abs(count(==(nextfloat(lo)), x) / n - 0.5) < 3 / sqrt(n)
+
+        # The scale is normal, but one third of the outputs are subnormal.
+        d = truncated(Exponential(ldexp(1.0f0, -102)), 0.0f0, 3floatmin(Float32))
+        x = Array(first(rand_next(rng, d, n)))
+        @test all(>(0.0f0), x)
+
+        lo, hi = 1.2f-39, 1.8f-39
+        for base in (
+            Normal(0.0f0, 1.3f-39),
+            LogNormal(-89.4f0, 0.4f0),
+            Exponential(1.0f0),
+            Laplace(0.0f0, 1.0f0),
+            Pareto(1.0f0, lo),
+            Rayleigh(1.0f0),
+            Rayleigh(1.3f-39),
+        )
+            d = truncated(base, lo, hi)
+            x = Array(first(rand_next(rng, d, n)))
+            ref = first(rand_next(Philox4x32(42, 17), d, n))
+            @test all(insupport.(Ref(d), x))
+            @test count(>(1.5f-39), x) ≈ count(>(1.5f-39), ref) atol = 2
+        end
+    end
+
     # Uniform-based draws equal the CPU draws. Transforms evaluate Metal's own
     # log and erfinv, and a Gamma acceptance can flip where they round, so
     # nearly all transformed values match.

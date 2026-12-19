@@ -73,6 +73,7 @@ end
     n = 16_384
     # Independent probabilities use the change in log survival from the bound.
     p = expm1(-0.2) / expm1(-0.5)
+    t = nextfloat(0.0)
     for (d, point, probability) in (
         (truncated(Exponential(2.0), 2000.0, 2001.0), 2000.4, p),
         (truncated(Laplace(), -1001.0, -1000.0), -1000.2, 1 - expm1(-0.2) / expm1(-1.0)),
@@ -94,6 +95,7 @@ end
         (truncated(Rayleigh(1.0f19), 0.0f0, 1.0f-18), 5.0f-19, 0.25),
         (truncated(Exponential(1.0f19), 0.0f0, 1.0f-18), 5.0f-19, 0.5),
         (truncated(Rayleigh(2.0f0), 1.0f0, nextfloat(1.0f0)), nextfloat(1.0f0), 0.5),
+        (truncated(Rayleigh(t), t, 2t), 2t, expm1(-0.625) / expm1(-1.5)),
     )
         values, _ = rand_next(rng, d, n)
         @test all(insupport.(Ref(d), values))
@@ -113,15 +115,16 @@ end
           6sqrt(probability * (1 - probability) / n)
     point_mass = truncated(LogNormal(1.0f0, 0.0f0), 2.71828182, 2.71828184)
     @test first(rand_next(rng, point_mass)) == exp(1.0)
-    # The median rounds to 1 but the center in log space is nonzero.
-    narrow = truncated(LogNormal(1e-16, 1e-16), 1.0, nextfloat(1.0))
-    x, _ = rand_next(rng, narrow, n)
-    normal = Normal(1e-16, 1e-16)
-    midpoint = log1p(eps() / 2)
-    p =
-        (cdf(normal, midpoint) - cdf(normal, 0.0)) /
-        (cdf(normal, log1p(eps())) - cdf(normal, 0.0))
-    @test abs(count(==(1.0), x) / n - p) < 6sqrt(p * (1 - p) / n)
+    # A rounded logarithm can shift the center by several standard deviations.
+    for (lo, μ) in ((1.0, 1e-16), (1000.0, log(1000.0)))
+        hi = nextfloat(lo)
+        σ = 1e-16
+        x, _ = rand_next(rng, truncated(LogNormal(μ, σ), lo, hi), n)
+        tail(t) = ccdf(Normal(), Float64((log(big(t)) - μ) / σ))
+        midpoint = (big(lo) + hi) / 2
+        p = (tail(midpoint) - tail(hi)) / (tail(lo) - tail(hi))
+        @test abs(count(==(hi), x) / n - p) < 6sqrt(p * (1 - p) / n)
+    end
 end
 
 @testset "Mixture and truncated fills preserve addresses across chunks" begin
