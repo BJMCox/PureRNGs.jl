@@ -4,12 +4,17 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.0.4 - Unreleased
+## 0.0.4 - 2026-12-19
 
 ### Breaking changes
 
+Downstream packages that support both releases can set
+`PureRNGs = "0.0.3, 0.0.4"` in `[compat]` after testing.
+
 - The optional Distributions extension now requires Distributions 0.25.126
   or later in the 0.25 series for one-sided and equal-bound truncation.
+- PrecompileTools 1.0.1 or later in the 1.x series is required to precompile
+  Functors 0.5.5, a dependency of MLDataDevices.
 
 ### Added
 
