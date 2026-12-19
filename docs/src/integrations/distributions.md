@@ -1,6 +1,6 @@
 # Distributions
 
-Loading Distributions activates fixed-work methods for a small distribution set.
+Load Distributions 0.25.126 or later in the 0.25 series to use these immutable draws.
 
 ```julia
 using PureRNGs, Random, Distributions
@@ -70,7 +70,7 @@ and 1.11e-16 for `Float64`. For comparison, Base's ziggurat `randn` reaches
 `Float32` normals stop at 5.29 sigma and drop one draw in 8.4 million, so
 tail-sensitive `Float32` work should draw `Float64` and convert.
 
-Every derived distribution inherits these bounds through its transform.
+The fixed transforms above inherit these bounds from their inputs.
 `Bernoulli(p)` realizes `ceil(p * 2^w) / 2^w` with `w` equal to 24 or 53, so probabilities below `2^-w` round up to `2^-w`. Use `Float64` parameters for `p` below about `1e-7`.
 `Categorical` shares the weighted sampling resolution described in [Sampling](@ref).
 
@@ -121,6 +121,92 @@ device-agnostic probabilities, while a GPU requires probabilities on the
 matching device. A mismatch throws `ArgumentError` rather than copying data.
 Categorical is not a Reactant carrier operation and adds no AD support. Metal rejects
 device-executing allocation and fills, since the cumulative table is Float64.
+
+## Truncated distributions
+
+Use `truncated` with `Normal`, `LogNormal`, `Exponential`, `Laplace`, `Pareto`, or
+`Rayleigh`. Supply one bound or both. The result uses the wrapper's parameter
+precision, which can widen to `Float64` when you supply `Float64` bounds.
+
+```julia
+using PureRNGs, Distributions
+
+rng = Philox4x32(42)
+narrow = truncated(Normal(), 0.0, 0.1)
+tail = truncated(Exponential(), 1000.0, 1001.0)
+values, rng = rand_next(rng, narrow, 1024)
+_, rng = rand_next!(rng, tail, values)
+x = rand_at(rng, truncated(LogNormal(); upper = 0.01), 7)
+```
+
+The draw follows the base law conditional on the interval. The interval must
+contain positive probability. A zero-scale Normal or LogNormal requires its
+point mass inside the interval. Results can round to either endpoint.
+
+For Normal and LogNormal, short intervals use a uniform proposal inside
+the bounds. Wider intervals use a normal proposal across the center or an
+exponential proposal measured from the nearer tail bound. LogNormal uses
+the same rules in log space. This lets you sample a standard normal on
+`[9, 10]` even though an ordinary normal draw cannot reach 9.
+
+Each result reserves eight pairs of open uniforms, 368 bits for `Float32`
+or 832 bits for `Float64`. If all eight proposals fail, the draw continues on
+a child stream keyed by its starting position. Retries leave later draws in place.
+
+Exponential, Laplace, Pareto, and Rayleigh invert the probability relative
+to the interval bounds. Each draw uses one open uniform, 23 or 52 bits.
+This avoids subtracting two CDF values that have both rounded to one.
+
+!!! warning "Check the density when scoring tail samples"
+    Distributions computes the normalizing constant separately. In version
+    0.25.136, `logpdf(tail, 1000.5)` in the example above returns `Inf`.
+    The conditional log density is `-0.5 - log(-expm1(-1.0)) ≈ -0.041325`.
+    Verify the density before using extreme truncations for importance sampling.
+
+Use `Float32` or `Float64` on CPU and CUDA. For Metal, call `rand_next` or
+`rand_next!` from the host with `Float32` parameters and bounds. Preparation
+of a truncated LogNormal uses `Float64`, which Metal kernels cannot execute.
+Scalar and addressed calls on the host support both precisions.
+These methods have no Reactant or parameter-gradient support.
+
+## Mixtures
+
+Construct a `MixtureModel` from a vector of one concrete continuous
+univariate type. Supported components include the fixed transforms above,
+the univariate Gamma family, and the truncated distributions listed here.
+The component determines the result precision, even with `Float64` weights.
+
+```julia
+using PureRNGs, Distributions
+
+rng = Philox4x32(42)
+mix = MixtureModel([Normal(-1.0, 1.0), Normal(1.0, 1.0)], [0.35, 0.65])
+x, next_rng = rand_next(rng, mix)
+values, after = rand_next(rng, mix, 1024)
+@assert x == first(values) == rand_at(rng, mix, 1)
+buffer = similar(values)
+_, continued = rand_next!(rng, mix, buffer; threaded = true)
+@assert buffer == values && continued == after
+```
+
+Each draw spends 53 bits on one categorical label, then draws from the
+selected component. The return value is the sample. In this example,
+`logpdf(mix, x)` scores the marginal density. For truncated components,
+check each component's density as described above. All components consume
+the same span and must have valid parameters, even at zero weight.
+
+Scalar and addressed draws require host-readable probabilities. CPU and CUDA
+fills accept host probabilities. CUDA also accepts probabilities on the
+matching device. A fill prepares the components and cumulative weights once.
+Two components with a standard host weight vector pass by value. Larger
+mixtures transfer the prepared tables once per call when needed. The device
+selects each label and draws its sample in the same kernel.
+Use a destination that shares no storage with the components or probabilities.
+
+Mixtures of different families, abstract component vectors, discrete or
+multivariate components, and nested mixtures are outside this interface.
+Metal lacks the required `Float64` weight arithmetic. These methods have
+no Reactant or parameter-gradient support.
 
 ## MvNormal
 

@@ -359,6 +359,44 @@ end
     )
 end
 
+@testset "CUDA mixture and truncated fills" begin
+    root = Philox4x32(42, 17)
+    rng = device(root)
+    for T in (Float32, Float64)
+        normal = Normal(zero(T), one(T))
+        tail = truncated(normal, T(9), T(10))
+        mix = MixtureModel([normal, Normal(T(4), one(T))], [0.35, 0.65])
+        for d in (
+            mix,
+            tail,
+            truncated(LogNormal(zero(T), one(T)), zero(T), T(1e-4)),
+            truncated(Exponential(one(T)), T(1000), T(1001)),
+            truncated(Laplace(zero(T), one(T)), T(-0.15), T(0.02)),
+            truncated(Pareto(T(2), one(T)), T(2), T(2.01)),
+            truncated(Rayleigh(one(T)), T(30), T(30.1)),
+        )
+            expected, after = rand_next(root, d, 1024)
+            values, next = rand_next(rng, d, 1024)
+            @test values isa CUDA.CuArray{T}
+            @test next === device(after)
+            @test Array(values) ≈ expected rtol = 64eps(T)
+            dest = similar(values)
+            _, middle = rand_next!(rng, d, view(dest, 1:19))
+            _, final = rand_next!(middle, d, view(dest, 20:1024))
+            @test final === next && dest == values
+            events = _device_events(() -> rand_next!(rng, d, dest))
+            @test !isempty(events.kernels) && isempty(events.device_to_host)
+        end
+    end
+    components = [Normal(-1.0, 1.0), Normal(), Normal(1.0, 1.0)]
+    weights = [0.25, 0.0, 0.75]
+    prior = Categorical(CUDA.CuArray(weights); check_args = false)
+    host = MixtureModel(components, weights)
+    resident = MixtureModel(components, prior)
+    @test rand_next(rng, host, 1024) == rand_next(rng, resident, 1024)
+    @test_throws ArgumentError rand_next(rng, resident)
+end
+
 @testset "CUDA fixed-distribution arrays and fills" begin
     extension = Base.get_extension(IR, :PureRNGsDistributionsExt)
     # One distribution per primitive draw type for the other generators.

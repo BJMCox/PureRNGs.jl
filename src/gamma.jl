@@ -480,12 +480,12 @@ end
     _primal_float(typeof(delta)) === Float32 || return _beta_from_log_difference(delta)
     _primal_value(delta) < -log(floatmin(Float32)) &&
         return _beta_from_log_difference(delta)
-    return _beta_from_units(_beta_subnormal_units(delta, Float32))
+    return _from_subnormal_units(_beta_subnormal_units(delta, Float32))
 end
 
 # A subnormal Float32's fraction bits count units of 2^-149. A dual partial
 # in those units may be large enough for ordinary normalized arithmetic.
-@inline function _beta_from_units(units::Float32)
+@inline function _from_subnormal_units(units::Float32)
     abs(units) >= Float32(1 << 23) && return ldexp(units, -149)
     return copysign(reinterpret(Float32, round(UInt32, abs(units))), units)
 end
@@ -626,7 +626,7 @@ end
     if codec.a.device isa _MetalBackend &&
        typeof(delta) === Float32 &&
        delta >= -log(floatmin(Float32))
-        return _beta_from_units(-_beta_subnormal_units(delta, Float32) * slope)
+        return _from_subnormal_units(-_beta_subnormal_units(delta, Float32) * slope)
     end
     # On the upper side, subtracting the rounded draw from one can lose most
     # of the smaller fraction, although it still determines the derivative.
