@@ -71,7 +71,7 @@ preserves the backend binding of a GPU-bound generator.
 
 Metal has no Float64 or 128-bit integer arithmetic.
 Use supported device result types, including `Float32` and `ComplexF32`.
-Device execution of weighted sampling, `WeightTable`, and `Categorical` requires Float64 weight arithmetic.
+Device execution of weighted sampling, `WeightTable`, `Categorical`, and `MixtureModel` requires Float64 weight arithmetic.
 See [Distributions](@ref) for result and parameter restrictions.
 Unsupported host-called operations throw even for empty outputs.
 

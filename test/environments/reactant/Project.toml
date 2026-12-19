@@ -14,7 +14,7 @@ PureRNGs = {path = "../../.."}
 
 [compat]
 Distributions = "0.25"
-PureRNGs = "0.0.3"
+PureRNGs = "0.0.4"
 Random = "1"
 Reactant = "0.2.280"
 Test = "1"

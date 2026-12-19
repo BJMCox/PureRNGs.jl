@@ -4,6 +4,7 @@ include(joinpath(@__DIR__, "..", "..", "..", "engine_fixture.jl"))
 
 engine_distributions(::Type{T}) where {T} = (
     Normal(T(0.5), T(2)),
+    truncated(Normal(zero(T), one(T)), zero(T), T(1.01)),
     Laplace(T(0.2), T(1.5)),
     Bernoulli(T(0.3)),
     Gamma(T(0.4), T(1)),

@@ -86,6 +86,11 @@ end
 # field to the same adaptor.
 Adapt.adapt_structure(to, codec::IR._PopulationCodec) =
     IR._PopulationCodec(Adapt.adapt(to, codec.population), codec.cardinality)
+Adapt.adapt_structure(to, codec::IR._MixtureCodec) = IR._MixtureCodec(
+    Adapt.adapt(to, codec.components),
+    Adapt.adapt(to, codec.cumulative),
+    codec.width,
+)
 function Adapt.adapt_structure(to, codec::IR._DirichletCodec)
     alpha = Adapt.adapt(to, codec.alpha)
     recover =

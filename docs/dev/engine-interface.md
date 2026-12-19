@@ -11,13 +11,14 @@ The interface serves:
 - `randn_next`, `randn_next!`, `randn_at` and the `randexp_*` counterparts.
 - `rand_next`, `rand_next!`, and `rand_at` with the fixed-map distributions,
   DiscreteUniform, the Gamma family (Gamma, Chisq, InverseGamma, Beta, TDist),
+  the [supported truncations](../src/integrations/distributions.md#truncated-distributions),
   Dirichlet and MvNormal. The supported ForwardDiff variants use these entry
   points for fixed-map distributions, the Gamma family and Dirichlet.
 - Allocating `rand_next` for a single draw or a batch of ForwardDiff dual
   MvNormal draws.
 
 It does not serve uniform draws, ranges, collections, sampling, permutations,
-Categorical, StaticArrays, StatsBase, or Reactant. An engine keeps its own
+Categorical, MixtureModel, StaticArrays, StatsBase, or Reactant. An engine keeps its own
 uniform draws.
 
 ## Division of work
@@ -51,8 +52,8 @@ chooses. Methods dispatch on the engine's own types.
 | `_engine_backend(rng)` | a `PureRNGs._BackendToken` | Selects the normal and exponential transforms, allocation, residence checks, and serviceability checks. |
 | `_take_bits(rng, cursor, Val(W))` | `(raw::UInt64, cursor)` | The engine's next W-bit field, in the low bits of `raw`. |
 | `_skip_takes(rng, cursor, count, Val(W))` | `cursor` | The cursor `count` takes later, without reading them. |
-| `_cursor_ordinal(rng, cursor)` | `UInt64` | Stable identifier for the cursor's next stream position, used to key the Gamma fallback. Built-in engines use the absolute bit position modulo 2^64. |
-| `_child_cursor(rng, purpose::UInt64)` | `(child_rng, cursor)` | The child stream for `purpose`, as the engine's `subrng` derives it, and a cursor at its start. The Gamma fallback reads it through `_take_bits` alone, without a length bound. |
+| `_cursor_ordinal(rng, cursor)` | `UInt64` | Stable identifier for the next stream position. Gamma and truncated Gaussian retries use it to key a child. Built-in engines use the absolute bit position modulo 2^64. |
+| `_child_cursor(rng, purpose::UInt64)` | `(child_rng, cursor)` | The child stream for `purpose`, as the engine's `subrng` derives it, and a cursor at its start. Retries read it through `_take_bits` alone, without a length bound. |
 | `_draw_cursor(rng, count, Val(W))` | `(cursor, next_rng)` | Reserves `count` takes at the held position: the cursor of the first take and the generator past the last. The engine applies its alignment and exhaustion rules here. |
 | `_addressed_state(rng, count, Val(W), i)` | generator | The generator at the start of draw `i`, counting from one, of `count`-take draws. `rng` does not change. Throws `ArgumentError` for `i < 1` and the engine's exhaustion error when draw `i` ends past the stream end. `i` can be any `Integer`, including `BigInt`. |
 | `_fill_cursor(rng, count, Val(W), ordinal::UInt64)` | `cursor` | The cursor of zero-based draw `ordinal` of a fill that starts at the held position. The fill has reserved its span, so this hook does not check. |
@@ -236,6 +237,9 @@ The engine need not implement unsupported pure collection or permutation forms.
   such as dense MvNormal whitening, can round differently across draw shapes.
 - `_cursor_ordinal` must not depend on how the engine represents positions.
   Two cursors at the same stream position give the same ordinal.
+  For truncated Normal and LogNormal retries, built-in generators also use
+  any position bits above the low 64. External engines supply their own
+  stable 64-bit identifier.
 - Draws whose destination sits on another device throw before any work. Checks
   run on the backend token, so an engine bound to Metal meets Metal's limits.
 
@@ -261,5 +265,5 @@ reproduces the wrapped generator exactly, and the core suite checks the second.
   override it.
 - The Enzyme rules for device fills attach to the built-in launcher, so they do
   not reach an engine's own device fill.
-- Categorical and the uniform, range, collection, and sampling draws stay on the
+- Categorical, MixtureModel and the uniform, range, collection, and sampling draws stay on the
   built-in generators.

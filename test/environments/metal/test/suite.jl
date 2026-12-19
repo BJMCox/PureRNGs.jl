@@ -220,6 +220,8 @@ end
     dual = ForwardDiff.Dual(0.5, 1.0)
     for distribution in (
         Categorical([0.25, 0.75]),
+        MixtureModel([Normal(0.0f0, 1.0f0)]),
+        truncated(Normal(), 9.0, 10.0),
         Bernoulli(0.25),
         Gamma(2.0, 1.0),
         Dirichlet([0.5, 2.0]),
@@ -354,6 +356,12 @@ if Metal.functional()
                 DiscreteUniform(1, 6),
                 Gamma(2.5f0, 1.0f0),
                 Gamma(0.3f0, 2.0f0),
+                truncated(Normal(0.0f0, 1.0f0), 9.0f0, 10.0f0),
+                truncated(LogNormal(0.0f0, 1.0f0), 0.0f0, 1.0f-4),
+                truncated(Exponential(1.0f0), 1000.0f0, 1001.0f0),
+                truncated(Laplace(0.0f0, 1.0f0), -0.15f0, 0.02f0),
+                truncated(Pareto(2.0f0, 1.0f0), 2.0f0, 2.01f0),
+                truncated(Rayleigh(1.0f0), 30.0f0, 30.1f0),
                 Beta(0.5f0, 0.7f0),
                 TDist(3.0f0),
             )

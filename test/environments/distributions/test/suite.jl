@@ -293,6 +293,7 @@ end
 include("distribution_expansion.jl")
 include("distribution_transforms.jl")
 include("categorical.jl")
+include("mixture_truncated.jl")
 include("gamma.jl")
 include("mvnormal.jl")
 include("engine_interface.jl")

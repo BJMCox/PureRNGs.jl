@@ -9,9 +9,11 @@ const IR = PureRNGs
 include("distributions_common.jl")
 include("distributions_gamma.jl")
 include("distributions_dirichlet.jl")
+include("distributions_truncated.jl")
 
-# Reactant shares the common file but not the Gamma family, whose draws can loop.
-const _NativeDistribution = Union{_FixedDistribution,_GammaFamilyDistribution}
+const _FloatDistribution{T} = Union{_FloatMapped{T},_GammaFamily{T},_TruncatedDraw{T}}
+const _NativeDistribution =
+    Union{_FixedDistribution,_GammaFamilyDistribution,_TruncatedDraw{<:_FloatType}}
 
 struct _DistributionCodec{D<:_MappedDistribution{<:_FloatType},B<:IR._BackendToken} <:
        IR._MappedFillCodec
@@ -169,7 +171,7 @@ end
 
 @inline IR._engine_rand_next!(
     rng,
-    d::Union{_FloatMapped{T},_GammaFamily{T}},
+    d::_FloatDistribution{T},
     destination::AbstractArray{T};
     threaded::Bool = false,
 ) where {T<:_FloatType} = _rand_distribution_next_fill!(rng, d, destination, threaded)
@@ -196,7 +198,7 @@ end
 
 @inline IR.rand_next!(
     rng::IR._ScalarUniformGenerators,
-    d::Union{_FloatMapped{T},_GammaFamily{T}},
+    d::_FloatDistribution{T},
     destination::AbstractArray{T};
     threaded::Bool = false,
 ) where {T<:_FloatType} = IR._engine_rand_next!(rng, d, destination; threaded)
@@ -214,6 +216,7 @@ end
 ) = IR._engine_rand_next!(rng, d, destination; threaded)
 
 include("distributions_categorical.jl")
+include("distributions_mixture.jl")
 include("distributions_unified.jl")
 
 # A multivariate normal draw is Distributions' own map, `μ + L z`, applied to
@@ -330,6 +333,12 @@ IR.rand_next!(
         Distributions.Bernoulli(),
         Distributions.DiscreteUniform(1, 6),
         Distributions.Categorical([0.2, 0.3, 0.5]),
+        Distributions.MixtureModel([
+            Distributions.Normal(),
+            Distributions.Normal(1.0, 1.0),
+        ]),
+        Distributions.truncated(Distributions.Normal(), -1.0, 1.0),
+        Distributions.truncated(Distributions.Exponential(), 0.0, 1.0),
     )
 
     @compile_workload begin
